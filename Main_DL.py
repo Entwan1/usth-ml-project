@@ -5,23 +5,7 @@ import tensorflow as tf
 from nltk.corpus import stopwords
 from nltk.stem import SnowballStemmer
 import matplotlib.pyplot as plt
-import seaborn as sns
-import plotly.express as px
-import pickle
-import joblib
-from collections import Counter
-from textblob import Word 
-from wordcloud import WordCloud
 from sklearn.model_selection import train_test_split
-from sklearn.naive_bayes import MultinomialNB
-from sklearn.svm import LinearSVC, SVC
-from sklearn.linear_model import LogisticRegression
-from sklearn.tree import DecisionTreeClassifier
-from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier, AdaBoostClassifier, VotingClassifier
-from sklearn.model_selection import KFold 
-from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, precision_score, f1_score, recall_score
-from sklearn.model_selection import cross_val_score, cross_val_predict
-from sklearn.feature_extraction.text import CountVectorizer, TfidfTransformer
 from tensorflow.keras.preprocessing.text import Tokenizer
 from keras.models import Sequential, load_model
 from keras.callbacks import ModelCheckpoint, EarlyStopping, ReduceLROnPlateau
@@ -29,22 +13,7 @@ from keras.utils import pad_sequences, to_categorical, set_random_seed
 
 # from tensorflow.keras_preprocessing.sequence import pad_sequences
 from keras.layers import Dense, Input, Embedding, LSTM, SpatialDropout1D, Dropout, Flatten, GRU, Conv1D, MaxPooling1D, Bidirectional
-from wordcloud import WordCloud,ImageColorGenerator
-from PIL import Image
-import urllib
-import requests
 import re
-
-# import ktrain
-# from ktrain import text
-
-nltk.download('stopwords')
-nltk.download('wordnet')
-nltk.download('omw-1.4')
-nltk.download('gutenberg')
-nltk.download('brown')
-nltk.download("reuters")
-nltk.download('words')
 
 DATA_PATH = "./data/bbc-text.csv"
 SEED = 42
@@ -58,13 +27,7 @@ emb_dim = 256
 batch_size = 50
 lstm_units = 64
 
-df=pd.read_csv("./data/bbc-text.csv", engine='python', encoding='UTF-8')
-df['category'].value_counts()
-
-df.to_csv("bbc-text.csv", index=False)
-
-df['category'].value_counts()
-
+df = pd.read_csv(DATA_PATH, encoding="utf-8")
 stemmer = SnowballStemmer('english')
 stop_words = [word for word in stopwords.words('english') if word not in ["my","haven't","aren't","can","no", "why", "through", "herself", "she", "he", "himself", "you", "you're", "myself", "not", "here", "some", "do", "does", "did", "will", "don't", "doesn't", "didn't", "won't", "should", "should've", "couldn't", "mightn't", "mustn't", "shouldn't", "hadn't", "wasn't", "wouldn't"]]
 
