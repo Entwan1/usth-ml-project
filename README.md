@@ -8,3 +8,9 @@
 - python3 -m venv projectvenv
 - source projectvenv/bin/activate
 - sudo projectvenv/bin/pip install -r requirements.txt
+
+## Problems on the original scripts
+DL:
+- The title of the categorical datas was not parsed correctly, it didn't compile
+- Creation of a validation set
+- The tokenizer was fit on the hole dataset
