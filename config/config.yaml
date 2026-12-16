@@ -12,3 +12,8 @@ split:
 preprocessing:
   normalizer: lemma
   remove_stopwords: true
+
+tfidf:
+  ngram_min: 1
+  ngram_max: 2
+  sublinear_tf: true
