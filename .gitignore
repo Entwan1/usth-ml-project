@@ -1,2 +1,4 @@
 projectvenv/*
 .dvc/*
+outputs/*
+src/__pycache__/*

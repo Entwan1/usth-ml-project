@@ -1,0 +1,14 @@
+seed: 42
+
+data:
+  raw: data/raw/bbc-text.csv
+  processed: data/processed
+  features: data/features
+
+split:
+  test_size: 0.25
+  val_size: 0.1
+
+preprocessing:
+  normalizer: lemma
+  remove_stopwords: true
