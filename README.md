@@ -8,6 +8,7 @@
 - python3 -m venv projectvenv
 - source projectvenv/bin/activate
 - sudo projectvenv/bin/pip install -r requirements.txt
+- dvc remote add --local -d storage <pathToData>
 
 ## Problems on the original scripts
 DL:
