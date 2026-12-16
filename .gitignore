@@ -2,3 +2,4 @@ projectvenv/*
 .dvc/*
 outputs/*
 src/__pycache__/*
+dvc_plots/
