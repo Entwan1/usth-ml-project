@@ -1,0 +1,11 @@
+name: lstm
+vocab_size: 15000
+max_len: 300            # words kept per article
+emb_dim: 128
+units: 64               # LSTM units per direction
+spatial_dropout: 0.2
+dropout: 0.5
+batch_size: 32
+epochs: 15
+patience: 3             # early stopping
+learning_rate: 0.001
