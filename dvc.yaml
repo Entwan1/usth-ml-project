@@ -1,0 +1,74 @@
+stages:
+  prepare:
+    cmd: python src/prepare.py
+    deps:
+      - src/prepare.py
+      - src/text_cleaning.py
+      - data/raw/bbc-text.csv
+    params:
+      - config/config.yaml:
+          - seed
+          - split.test_size
+          - preprocessing
+    outs:
+      - data/processed
+
+  features:
+    cmd: python src/features.py
+    deps:
+      - src/features.py
+      - data/processed
+    params:
+      - config/config.yaml:
+          - tfidf
+    outs:
+      - data/features
+
+  train:
+    foreach:                      # one stage per model; "input" = the folder the model reads
+      logreg:
+        input: data/features
+      naive_bayes:
+        input: data/features
+      lstm:
+        input: data/processed     # the LSTM reads the texts, not TF-IDF
+    do:
+      cmd: python src/train.py model=${key}
+      deps:
+        - src/train.py
+        - data/processed          # labels and test articles
+        - ${item.input}
+      params:
+        - config/model/${key}.yaml: # every value of the model's file
+        - config/config.yaml:
+            - seed
+            - split.val_size
+      outs:
+        - models/${key}
+
+  evaluate:
+    foreach: [logreg, naive_bayes, lstm]
+    do:
+      cmd: python src/evaluate.py model=${item}
+      deps:
+        - src/evaluate.py
+        - models/${item}
+        - data/processed
+      metrics:
+        - reports/metrics/${item}.json:
+            cache: false
+      plots:
+        - reports/plots/${item}/confusion.csv:
+            cache: false
+            template: confusion
+            x: actual
+            y: predicted
+        - reports/plots/${item}/confusion_matrix.png:
+            cache: false
+        - reports/plots/${item}/errors_wordcloud.png:
+            cache: false
+
+plots:
+  - models/lstm/history.csv:      # LSTM learning curves
+      x: epoch
+      y: [accuracy, val_accuracy]

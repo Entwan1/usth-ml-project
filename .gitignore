@@ -1,5 +1,7 @@
 projectvenv/*
-.dvc/*
-outputs/*
+__pycache__/
+*.pyc
+outputs/
+multirun/
 src/__pycache__/*
 dvc_plots/

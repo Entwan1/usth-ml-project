@@ -1,0 +1,257 @@
+schema: '2.0'
+stages:
+  prepare:
+    cmd: python src/prepare.py
+    deps:
+    - path: data/raw/bbc-text.csv
+      hash: md5
+      md5: ebef0b9ab8d41ef44a02487cb5d82418
+      size: 4832193
+      isexec: true
+    - path: src/prepare.py
+      hash: md5
+      md5: 0b67a8a83e474b1b4529741d4d9adea6
+      size: 1072
+    - path: src/text_cleaning.py
+      hash: md5
+      md5: e54de1fc7214e2d0295be7a4d8ae8c91
+      size: 1767
+    params:
+      config/config.yaml:
+        preprocessing:
+          normalizer: lemma
+          remove_stopwords: true
+        seed: 42
+        split.test_size: 0.25
+    outs:
+    - path: data/processed
+      hash: md5
+      md5: 97bb6b72cc1954d6fb879b5ef5c98b6d.dir
+      size: 8152669
+      nfiles: 2
+  features:
+    cmd: python src/features.py
+    deps:
+    - path: data/processed
+      hash: md5
+      md5: 97bb6b72cc1954d6fb879b5ef5c98b6d.dir
+      size: 8152669
+      nfiles: 2
+    - path: src/features.py
+      hash: md5
+      md5: 92d2e93ac0b7c05f091370d073cd4382
+      size: 1084
+    params:
+      config/config.yaml:
+        tfidf:
+          ngram_min: 1
+          ngram_max: 2
+          sublinear_tf: true
+    outs:
+    - path: data/features
+      hash: md5
+      md5: 3628d70b4c8dc7f0aa7e5c2622d13270.dir
+      size: 12094643
+      nfiles: 3
+  train@logreg:
+    cmd: python src/train.py model=logreg
+    deps:
+    - path: data/features
+      hash: md5
+      md5: 3628d70b4c8dc7f0aa7e5c2622d13270.dir
+      size: 12094643
+      nfiles: 3
+    - path: data/processed
+      hash: md5
+      md5: 97bb6b72cc1954d6fb879b5ef5c98b6d.dir
+      size: 8152669
+      nfiles: 2
+    - path: src/train.py
+      hash: md5
+      md5: a15aeb7e769ddc2bb22aa15b964af20f
+      size: 3691
+    params:
+      config/config.yaml:
+        seed: 42
+        split.val_size: 0.1
+      config/model/logreg.yaml:
+        C: 2.0
+        max_iter: 1000
+        name: logreg
+    outs:
+    - path: models/logreg
+      hash: md5
+      md5: 66af0d79ff194b161a004a15aa4eb6a5.dir
+      size: 11082925
+      nfiles: 2
+  train@naive_bayes:
+    cmd: python src/train.py model=naive_bayes
+    deps:
+    - path: data/features
+      hash: md5
+      md5: 3628d70b4c8dc7f0aa7e5c2622d13270.dir
+      size: 12094643
+      nfiles: 3
+    - path: data/processed
+      hash: md5
+      md5: 97bb6b72cc1954d6fb879b5ef5c98b6d.dir
+      size: 8152669
+      nfiles: 2
+    - path: src/train.py
+      hash: md5
+      md5: a15aeb7e769ddc2bb22aa15b964af20f
+      size: 3691
+    params:
+      config/config.yaml:
+        seed: 42
+        split.val_size: 0.1
+      config/model/naive_bayes.yaml:
+        alpha: 1.0
+        name: naive_bayes
+    outs:
+    - path: models/naive_bayes
+      hash: md5
+      md5: 5dc3f76cc71a0bdf7b6a328f0ee0631f.dir
+      size: 22155722
+      nfiles: 2
+  train@lstm:
+    cmd: python src/train.py model=lstm
+    deps:
+    - path: data/processed
+      hash: md5
+      md5: 97bb6b72cc1954d6fb879b5ef5c98b6d.dir
+      size: 8152669
+      nfiles: 2
+    - path: data/processed
+      hash: md5
+      md5: 97bb6b72cc1954d6fb879b5ef5c98b6d.dir
+      size: 8152669
+      nfiles: 2
+    - path: src/train.py
+      hash: md5
+      md5: a15aeb7e769ddc2bb22aa15b964af20f
+      size: 3691
+    params:
+      config/config.yaml:
+        seed: 42
+        split.val_size: 0.1
+      config/model/lstm.yaml:
+        batch_size: 32
+        dropout: 0.5
+        emb_dim: 128
+        epochs: 15
+        learning_rate: 0.001
+        max_len: 300
+        name: lstm
+        patience: 3
+        spatial_dropout: 0.2
+        units: 64
+        vocab_size: 15000
+    outs:
+    - path: models/lstm
+      hash: md5
+      md5: 928b7350a5789daefbfa5378a7a1b418.dir
+      size: 24637060
+      nfiles: 3
+  evaluate@logreg:
+    cmd: python src/evaluate.py model=logreg
+    deps:
+    - path: data/processed
+      hash: md5
+      md5: 97bb6b72cc1954d6fb879b5ef5c98b6d.dir
+      size: 8152669
+      nfiles: 2
+    - path: models/logreg
+      hash: md5
+      md5: 66af0d79ff194b161a004a15aa4eb6a5.dir
+      size: 11082925
+      nfiles: 2
+    - path: src/evaluate.py
+      hash: md5
+      md5: 028132f484ef88fde06a653cbb976e04
+      size: 2155
+    outs:
+    - path: reports/metrics/logreg.json
+      hash: md5
+      md5: 9928f8d1d637e2c1316218adc484abed
+      size: 47
+    - path: reports/plots/logreg/confusion.csv
+      hash: md5
+      md5: 4ecf2859fdc162278c84f56fc841aa31
+      size: 9038
+    - path: reports/plots/logreg/confusion_matrix.png
+      hash: md5
+      md5: 5e26a4a60eeecbd5f961754f94de9402
+      size: 42910
+    - path: reports/plots/logreg/errors_wordcloud.png
+      hash: md5
+      md5: 4888a06bd4c4622423634caa8b66bcbb
+      size: 191612
+  evaluate@naive_bayes:
+    cmd: python src/evaluate.py model=naive_bayes
+    deps:
+    - path: data/processed
+      hash: md5
+      md5: 97bb6b72cc1954d6fb879b5ef5c98b6d.dir
+      size: 8152669
+      nfiles: 2
+    - path: models/naive_bayes
+      hash: md5
+      md5: 5dc3f76cc71a0bdf7b6a328f0ee0631f.dir
+      size: 22155722
+      nfiles: 2
+    - path: src/evaluate.py
+      hash: md5
+      md5: 028132f484ef88fde06a653cbb976e04
+      size: 2155
+    outs:
+    - path: reports/metrics/naive_bayes.json
+      hash: md5
+      md5: bcf090899128a2bf1db839a2cfb52e0c
+      size: 47
+    - path: reports/plots/naive_bayes/confusion.csv
+      hash: md5
+      md5: 3f5022aff1c5c983c334af08fc57dd23
+      size: 9035
+    - path: reports/plots/naive_bayes/confusion_matrix.png
+      hash: md5
+      md5: 35827dd47261d5266b79b7f9d5cf4144
+      size: 44116
+    - path: reports/plots/naive_bayes/errors_wordcloud.png
+      hash: md5
+      md5: a4011a8a9f0bc425150faf198033addc
+      size: 188368
+  evaluate@lstm:
+    cmd: python src/evaluate.py model=lstm
+    deps:
+    - path: data/processed
+      hash: md5
+      md5: 97bb6b72cc1954d6fb879b5ef5c98b6d.dir
+      size: 8152669
+      nfiles: 2
+    - path: models/lstm
+      hash: md5
+      md5: 928b7350a5789daefbfa5378a7a1b418.dir
+      size: 24637060
+      nfiles: 3
+    - path: src/evaluate.py
+      hash: md5
+      md5: 028132f484ef88fde06a653cbb976e04
+      size: 2155
+    outs:
+    - path: reports/metrics/lstm.json
+      hash: md5
+      md5: 88f53ae5b19c06302cd06543b76b5dfc
+      size: 47
+    - path: reports/plots/lstm/confusion.csv
+      hash: md5
+      md5: 523f3f0d1ca460611f0bbd3719e3d82b
+      size: 9050
+    - path: reports/plots/lstm/confusion_matrix.png
+      hash: md5
+      md5: edca37eb4f96c5b508950ac5cddf2c18
+      size: 42180
+    - path: reports/plots/lstm/errors_wordcloud.png
+      hash: md5
+      md5: a37d4822fda5ed7dbd5802cf37b10b82
+      size: 191421
