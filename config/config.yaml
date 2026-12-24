@@ -26,9 +26,14 @@ tfidf:
 models_dir: models
 reports_dir: reports
 
+mlflow:
+  tracking_uri: http://127.0.0.1:5001
+  fallback_uri: sqlite:///mlflow.db
+  experiment_name: bbc-classification
+
 hydra:
   job:
-    chdir: false         # stay in the project root, so relative paths work
+    chdir: false
   run:
     dir: outputs/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
   sweep:
