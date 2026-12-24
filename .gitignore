@@ -5,3 +5,6 @@ outputs/
 multirun/
 src/__pycache__/*
 dvc_plots/
+mlflow.db
+mlruns/
+mlflow-server/
