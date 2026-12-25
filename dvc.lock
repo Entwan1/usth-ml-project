@@ -68,8 +68,8 @@ stages:
       nfiles: 2
     - path: src/train.py
       hash: md5
-      md5: a15aeb7e769ddc2bb22aa15b964af20f
-      size: 3691
+      md5: f9ad652a8a1b8a4c67d117d0878f283f
+      size: 4850
     params:
       config/config.yaml:
         seed: 42
@@ -81,9 +81,9 @@ stages:
     outs:
     - path: models/logreg
       hash: md5
-      md5: 66af0d79ff194b161a004a15aa4eb6a5.dir
-      size: 11082925
-      nfiles: 2
+      md5: 7f1ce6c022de4a21c895dc0330c1c3d9.dir
+      size: 11082957
+      nfiles: 3
   train@naive_bayes:
     cmd: python src/train.py model=naive_bayes
     deps:
@@ -99,8 +99,8 @@ stages:
       nfiles: 2
     - path: src/train.py
       hash: md5
-      md5: a15aeb7e769ddc2bb22aa15b964af20f
-      size: 3691
+      md5: f9ad652a8a1b8a4c67d117d0878f283f
+      size: 4850
     params:
       config/config.yaml:
         seed: 42
@@ -111,9 +111,9 @@ stages:
     outs:
     - path: models/naive_bayes
       hash: md5
-      md5: 5dc3f76cc71a0bdf7b6a328f0ee0631f.dir
-      size: 22155722
-      nfiles: 2
+      md5: d0aa6080ba62a302012b56a05332fcac.dir
+      size: 22155754
+      nfiles: 3
   train@lstm:
     cmd: python src/train.py model=lstm
     deps:
@@ -129,8 +129,8 @@ stages:
       nfiles: 2
     - path: src/train.py
       hash: md5
-      md5: a15aeb7e769ddc2bb22aa15b964af20f
-      size: 3691
+      md5: f9ad652a8a1b8a4c67d117d0878f283f
+      size: 4850
     params:
       config/config.yaml:
         seed: 42
@@ -150,9 +150,9 @@ stages:
     outs:
     - path: models/lstm
       hash: md5
-      md5: 928b7350a5789daefbfa5378a7a1b418.dir
-      size: 24637060
-      nfiles: 3
+      md5: c0863c91c090c29a7d390f192b8216ff.dir
+      size: 24637092
+      nfiles: 4
   evaluate@logreg:
     cmd: python src/evaluate.py model=logreg
     deps:
@@ -163,13 +163,13 @@ stages:
       nfiles: 2
     - path: models/logreg
       hash: md5
-      md5: 66af0d79ff194b161a004a15aa4eb6a5.dir
-      size: 11082925
-      nfiles: 2
+      md5: 7f1ce6c022de4a21c895dc0330c1c3d9.dir
+      size: 11082957
+      nfiles: 3
     - path: src/evaluate.py
       hash: md5
-      md5: 028132f484ef88fde06a653cbb976e04
-      size: 2155
+      md5: 821169485e29fe6823fcb558ef9bb75b
+      size: 2697
     outs:
     - path: reports/metrics/logreg.json
       hash: md5
@@ -185,8 +185,8 @@ stages:
       size: 42910
     - path: reports/plots/logreg/errors_wordcloud.png
       hash: md5
-      md5: 4888a06bd4c4622423634caa8b66bcbb
-      size: 191612
+      md5: 7f8f11d5ffefa719938f306f921a80a7
+      size: 194941
   evaluate@naive_bayes:
     cmd: python src/evaluate.py model=naive_bayes
     deps:
@@ -197,13 +197,13 @@ stages:
       nfiles: 2
     - path: models/naive_bayes
       hash: md5
-      md5: 5dc3f76cc71a0bdf7b6a328f0ee0631f.dir
-      size: 22155722
-      nfiles: 2
+      md5: d0aa6080ba62a302012b56a05332fcac.dir
+      size: 22155754
+      nfiles: 3
     - path: src/evaluate.py
       hash: md5
-      md5: 028132f484ef88fde06a653cbb976e04
-      size: 2155
+      md5: 821169485e29fe6823fcb558ef9bb75b
+      size: 2697
     outs:
     - path: reports/metrics/naive_bayes.json
       hash: md5
@@ -219,8 +219,8 @@ stages:
       size: 44116
     - path: reports/plots/naive_bayes/errors_wordcloud.png
       hash: md5
-      md5: a4011a8a9f0bc425150faf198033addc
-      size: 188368
+      md5: 849ec75ec3d08736e281867584e33bca
+      size: 198034
   evaluate@lstm:
     cmd: python src/evaluate.py model=lstm
     deps:
@@ -231,13 +231,13 @@ stages:
       nfiles: 2
     - path: models/lstm
       hash: md5
-      md5: 928b7350a5789daefbfa5378a7a1b418.dir
-      size: 24637060
-      nfiles: 3
+      md5: c0863c91c090c29a7d390f192b8216ff.dir
+      size: 24637092
+      nfiles: 4
     - path: src/evaluate.py
       hash: md5
-      md5: 028132f484ef88fde06a653cbb976e04
-      size: 2155
+      md5: 821169485e29fe6823fcb558ef9bb75b
+      size: 2697
     outs:
     - path: reports/metrics/lstm.json
       hash: md5
@@ -253,5 +253,5 @@ stages:
       size: 42180
     - path: reports/plots/lstm/errors_wordcloud.png
       hash: md5
-      md5: a37d4822fda5ed7dbd5802cf37b10b82
-      size: 191421
+      md5: d7b7b6d9d4daf2c3ebd333f74c9013a1
+      size: 195645
