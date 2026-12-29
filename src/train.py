@@ -2,10 +2,15 @@ from pathlib import Path
 
 import hydra
 import joblib
+import mlflow
 import pandas as pd
+from hydra.core.hydra_config import HydraConfig
 from scipy import sparse
 from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, f1_score
 from sklearn.naive_bayes import MultinomialNB
+
+from tracking import flat_params, lineage_tags, setup_mlflow
 
 def train_classical(cfg, out_dir):
     features = Path(cfg.data.features)
@@ -84,17 +89,34 @@ def train_lstm(cfg, out_dir):
 def main(cfg):
     out_dir = Path(cfg.models_dir) / cfg.model.name
     out_dir.mkdir(parents=True, exist_ok=True)
+    setup_mlflow(cfg)
+    with mlflow.start_run(run_name=cfg.model.name) as run:
+        mlflow.set_tags(lineage_tags(cfg))
+        mlflow.log_params(flat_params(cfg))
 
-    if cfg.model.name == "lstm":
-        predicted = train_lstm(cfg, out_dir)
-    else:
-        predicted = train_classical(cfg, out_dir)
+        if cfg.model.name == "lstm":
+            predicted = train_lstm(cfg, out_dir)
+        else:
+            predicted = train_classical(cfg, out_dir)
 
-    test = pd.read_csv(Path(cfg.data.processed) / "test.csv")
-    pd.DataFrame({"actual": test["category"], "predicted": predicted}).to_csv(
-        out_dir / "predictions.csv", index=False
-    )
-    print(f"Model '{cfg.model.name}' saved in {out_dir}")
+        test = pd.read_csv(Path(cfg.data.processed) / "test.csv")
+        actual = test["category"]
+        pd.DataFrame({"actual": actual, "predicted": predicted}).to_csv(out_dir / "predictions.csv", index=False)
+
+        mlflow.log_metrics({
+            "accuracy": accuracy_score(actual, predicted),
+            "macro_f1": f1_score(actual, predicted, average="macro"),
+        })
+        if cfg.model.name == "lstm":  # one point per epoch, shown as curves in the MLflow UI
+            for _, row in pd.read_csv(out_dir / "history.csv").iterrows():
+                values = {f"epoch_{name}": value for name, value in row.drop("epoch").items()}
+                mlflow.log_metrics(values, step=int(row["epoch"]))
+
+        (out_dir / "mlflow_run_id.txt").write_text(run.info.run_id)
+        mlflow.log_artifacts(str(out_dir), artifact_path="model")
+        mlflow.log_artifacts(str(Path(HydraConfig.get().runtime.output_dir) / ".hydra"), artifact_path="hydra")
+
+    print(f"Model '{cfg.model.name}' saved in {out_dir} (MLflow run {run.info.run_id})")
 
 
 if __name__ == "__main__":

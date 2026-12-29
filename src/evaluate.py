@@ -4,17 +4,19 @@ from pathlib import Path
 import hydra
 import matplotlib
 
-matplotlib.use("Agg")  # write images to files, no window
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
+import mlflow
 from sklearn.metrics import ConfusionMatrixDisplay, accuracy_score, classification_report, f1_score
 from wordcloud import WordCloud
+from tracking import setup_mlflow
 
 @hydra.main(config_path="../config", config_name="config", version_base="1.3")
 def main(cfg):
     name = cfg.model.name
     predictions = pd.read_csv(Path(cfg.models_dir) / name / "predictions.csv")
-    test = pd.read_csv(Path(cfg.data.processed) / "test.csv")  # same row order as predictions
+    test = pd.read_csv(Path(cfg.data.processed) / "test.csv")
     actual, predicted = predictions["actual"], predictions["predicted"]
 
     metrics = {
@@ -48,6 +50,18 @@ def main(cfg):
         plt.axis("off")
         plt.savefig(plots_dir / "errors_wordcloud.png")
         plt.close()
+
+    setup_mlflow(cfg)
+    run_id = (Path(cfg.models_dir) / name / "mlflow_run_id.txt").read_text().strip()
+    try:
+        run = mlflow.start_run(run_id=run_id)
+    except mlflow.exceptions.MlflowException:
+        print(f"MLflow run {run_id} not found here: logging to a new run")
+        run = mlflow.start_run(run_name=f"{name}-evaluate", tags={"train_run_id": run_id})
+    with run:
+        mlflow.log_artifacts(str(plots_dir), artifact_path="plots")
+        mlflow.log_text(classification_report(actual, predicted, digits=4), "classification_report.txt")
+
 
 if __name__ == "__main__":
     main()
