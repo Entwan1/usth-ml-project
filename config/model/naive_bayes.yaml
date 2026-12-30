@@ -1,2 +1,2 @@
 name: naive_bayes
-alpha: 1.0
+alpha: 0.0001

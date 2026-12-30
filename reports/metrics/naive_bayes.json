@@ -1,4 +1,4 @@
 {
-  "accuracy": 0.9474,
-  "macro_f1": 0.9441
+  "accuracy": 0.985,
+  "macro_f1": 0.9839
 }
