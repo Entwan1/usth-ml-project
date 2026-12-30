@@ -1,0 +1,406 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+
+\title{Building an MLOps chain for document classification}
+\author{Antoine ROURE}
+\date{30/12/2026}
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{\fill}
+  {\LARGE Building an MLOps chain for document classification\par}
+  \bigskip
+  {\large Antoine ROURE\par}
+  30/12/2026
+
+  \vspace{2cm}
+  This project turns two inherited, hard-coded scripts into a reproducible MLOps chain that classifies news articles into five topics.
+
+  \bigskip
+  Three models are compared: TF-IDF with Logistic Regression, TF-IDF with Multinomial Naive Bayes, and a bidirectional LSTM. The best macro F1 on the test set is 0.9838, obtained with the TF-IDF and Multinomial Naive Bayes model.
+
+  \vspace{1cm}
+  \textbf{Repository:} \url{https://github.com/Entwan1/usth-ml-project}\\
+  \textbf{Final tag:} \texttt{final}\\
+  \textbf{DVC remote:} \texttt{dvc-remote-bbc.zip}
+  \vspace*{\fill}
+\end{titlepage}
+\tableofcontents
+\newpage
+
+\section{Description of the project}
+
+\subsection{Context}
+
+The goal is to assign each news article to one of five topics: business, entertainment, politics, sport or tech. It is a supervised, single-label, multi-class text classification problem. The design focuses on the chain around the models rather than on their accuracy.
+\newline
+\newline
+The bbc-text dataset holds 2,225 articles from the BBC News website, one row per article, with two columns: \texttt{category} (the label) and \texttt{text} (the article, in lower case).
+
+\begin{table}[ht]
+  \centering
+  \begin{tabular}{lrr}
+    \hline
+    Class & Articles & Share \\
+    \hline
+    sport         & 511 & 23\% \\
+    business      & 510 & 23\% \\
+    politics      & 417 & 19\% \\
+    tech          & 401 & 18\% \\
+    entertainment & 386 & 17\% \\
+    \hline
+    Total         & 2,225 & 100\% \\
+    \hline
+  \end{tabular}
+  \caption{Class balance in data version 1.}
+\end{table}
+
+The classes are close to balanced, so accuracy is meaningful, but macro F1 is reported as well so that every class weighs the same. The data contains duplicated articles, which led to data version 2 (Section~\ref{sec:versions}).
+
+\subsection{The models}
+\begin{table}[htbp]
+  \centering
+  \begin{tabular}{p{3.6cm}p{3.6cm}p{6.6cm}}
+    \hline
+    Model & Input & Main settings (\texttt{conf/model/}) \\
+    \hline
+    Logistic Regression & TF-IDF, uni- and bigrams & $C = 2.0$, 1000 iterations \\
+    Multinomial Naive Bayes & TF-IDF, uni- and bigrams & $\alpha = 1.0$ \\
+    Bidirectional LSTM & Cleaned text, 300 tokens & 15,000-word vocabulary, 128-dimension embedding, 64 units per direction, dropout 0.5, early stopping on a validation set \\
+    \hline
+  \end{tabular}
+  \caption{Models compared. The reference accuracies given with the project are 96.58\% (Logistic Regression), 94.97\% (Naive Bayes), 99.22\% (LSTM) and 99.60\% (BERT).}
+\end{table}
+\newpage
+\subsection{Repository structure}
+\begin{verbatim}
+conf/config.yaml          general configuration
+conf/model/*.yaml         one config per model
+src/prepare.py            stage 1
+src/features.py           stage 2
+src/train.py              stage 3
+src/evaluate.py           stage 4
+src/text_cleaning.py      
+src/tracking.py           MLflow
+scripts/make_data_v2.py   
+tests/                    tests for cleaning and configuration
+data/raw/bbc-text.csv.dvc pointer to the dataset
+dvc.yaml, dvc.lock        pipeline definition
+docker-compose.yml        MLflow server
+requirements.txt          required environment
+\end{verbatim}
+
+\subsection{The tools}
+\begin{itemize}
+  \item Git: History of the code, the configuration and the pointers to the data.
+  \item Hydra: Centralize parameters, resolve configuration saved for every run.
+  \item DVC: Versions the raw data and every output, handle the execution stages, allows to rerun only what changed.
+  \item MLflow: Allows to compare runs, show the metrics, parameters, tags...
+\end{itemize}
+\newpage
+\section{Data and preprocessing}
+
+\subsection{Problems found in the inherited code}
+The two scripts were first fixed without changing their structure (each change is marked \texttt{FIX:} in the code), then split into pipeline stages. The main problems:
+
+\begin{table}[htbp]
+  \centering
+  \begin{tabular}{p{4.6cm}p{4.6cm}p{5cm}}
+    \hline
+    Problem & Consequence & Fix \\
+    \hline
+    LSTM labels mapped from \texttt{'Sport'}, \texttt{'Business'}\dots{} while the data uses lower case & Every label was NaN; the script crashed in \texttt{to\_categorical} & Labels mapped from the list of classes in \texttt{conf/config.yaml} \\
+    LSTM tokenizer fitted on the whole dataset before the split & The test vocabulary leaked into training & Vocabulary learnt on the training texts only \\
+    LSTM early stopping and checkpoint monitored on the test set & The model was selected on the test set: optimistic score & Validation set taken from the training data (10\%) \\
+    Cleaning steps computed but not used (tokenization applied to the raw lower-case text) & Links and non-letters were never removed & One cleaning function, steps chained in order \\
+    Demo predictions on raw text & Input did not match the lemmatized vocabulary & Same cleaning as training \\
+    Split without stratification & Class shares differ between train and test & Stratified split \\
+    Values written in the code; untracked side-effect file & No way to change or trace a setting & Everything in \texttt{conf/} \\
+    \hline
+  \end{tabular}
+  \caption{Main problems of the inherited scripts.}
+\end{table}
+
+\subsection{Cleaning}
+The \texttt{prepare} stage applies the same cleaning to every model (\texttt{src/text\_cleaning.py}):
+\begin{enumerate}
+  \item lower case, and links
+  \item words extracted with a regular expression that keeps apostrophes inside words
+  \item English stop words removed, except the keep-list of the original script
+  \item apostrophes removed, and words shorter than two letters dropped
+  \item each word normalized according to preprocessing.normalizer lemma (ministers $\rightarrow$ minister), stem (companies $\rightarrow$ compani) or none.
+\end{enumerate}
+The data is then split into 75\% train and 25\% test, stratified by class, with seed 42, as in the original scripts, so that results stay comparable to the references. The TF-IDF features use uni- and bigrams with sublinear term frequency.
+\newpage
+\subsection{The two data versions}\label{sec:versions}
+\begin{itemize}
+  \item \textbf{Version 1} (tag \texttt{data-v1}): the dataset as provided.
+  \item \textbf{Version 2} (tag \texttt{data-v2}): produced by \texttt{scripts/make\_data\_v2.py}, which strips whitespace, removes empty texts and removes duplicated articles, keeping the first copy.
+\end{itemize}
+
+\begin{table}[htbp]
+  \centering
+  \begin{tabular}{lrr}
+    \hline
+     & Version 1 & Version 2 \\
+    \hline
+    Articles & 2,225 & 2,126 \\
+    Empty texts & 0 & 0 \\
+    Duplicated articles & 99 & 0 \\
+    Duplicates with conflicting labels & 0 & 0 \\
+    \hline
+  \end{tabular}
+  \caption{Data versions (numbers printed by \texttt{make\_data\_v2.py}).}
+\end{table}
+
+Duplicates matter because a duplicated article can land in both the training and the test set: the model is then tested on articles it has already seen, which inflates the score. Version 2 measures how much of the version 1 score came from this leak (Section~\ref{sec:v1v2}).
+
+Both versions live at the same path, \texttt{data/raw/bbc-text.csv}. Only the md5 hash in \texttt{bbc-text.csv.dvc} changes, DVC keeps both contents in its cache and in the remote.
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=1\linewidth]{img/data-dvc-diff.png}
+    \caption{The two data versions differ only by the hash and size in the \texttt{.dvc} pointer.}
+\end{figure}
+\newpage
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.75\linewidth]{img/data-checkout-v1.png}
+    \caption{Going back to version 1.}
+\end{figure}
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.75\linewidth]{img/dvc-pull-restore.png}
+    \caption{Restoring the data from the DVC remote after deleting the local copy and the cache.}
+\end{figure}
+\newpage
+\section{The pipeline}
+
+\subsection{Stages}
+\begin{table}[ht]
+  \centering
+  \begin{tabular}{p{5cm}p{3.2cm}p{6cm}}
+    \hline
+    Stage & Reads & Writes\\
+    \hline
+    prepare & raw CSV & \texttt{data/processed/} (train, test) \\
+    features & \texttt{data/processed/} & \texttt{data/features/} (TF-IDF) \\
+    train (logreg, naive\_bayes) & \texttt{data/features/} & \texttt{models/<name>/} \\
+    train@lstm & \texttt{data/processed/} & \texttt{models/lstm/} \\
+    evaluate (per model) & \texttt{models/<name>/} & metrics JSON, confusion matrix, word cloud \\
+    \hline
+  \end{tabular}
+  \caption{Stages of \texttt{dvc.yaml}.}
+\end{table}
+
+\texttt{train.py} saves the test predictions of each model in \texttt{predictions.csv}, so \texttt{evaluate.py} is identical for the three models. The LSTM converts text to integers inside the model (a \texttt{TextVectorization} layer), so it depends on the cleaned text and not on TF-IDF: changing the TF-IDF settings does not retrain it. Metrics are declared with \texttt{cache: false}, so they are committed in Git and readable without running anything; confusion matrices and the LSTM learning curves are declared as DVC plots.
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=1\linewidth]{img/dvc-dag.png}
+    \caption{Graph of the pipeline (\texttt{dvc dag}).}
+\end{figure}
+\newpage
+\subsection{How Hydra and DVC are connected}
+Every stage script is a Hydra application that reads \texttt{conf/config.yaml} and one file of \texttt{conf/model/}. In \texttt{dvc.yaml}, each stage lists under \texttt{params} the exact keys it reads from those files. DVC stores their values in \texttt{dvc.lock}, and reruns a stage when one of them changes. Three choices make this link precise:
+\begin{enumerate}
+  \item \textbf{Preprocessing and TF-IDF are plain keys, not Hydra groups.} With a group, the chosen file would be hidden in the defaults list, and DVC could not tell which file a stage reads. As plain keys, \texttt{prepare} tracks exactly \texttt{preprocessing} and \texttt{features} tracks exactly \texttt{tfidf}.
+  \item \textbf{Models are a Hydra group, one file per model,} and each \texttt{train} stage tracks its own whole file (\texttt{conf/model/\$\{key\}.yaml}). Changing a Naive Bayes value therefore never retrains the other models.
+  \item \textbf{The only override in a stage command is \texttt{model=<name>},} which selects the file that \texttt{params} already tracks. Every other change is made in the YAML files, by hand or with \texttt{dvc exp run -S}, so DVC always sees it.
+\end{enumerate}
+
+\subsection{Proof that only what changed is rerun}
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.75\linewidth]{img/repro-skip.png}
+    \caption{\texttt{dvc repro} with no change: every stage is skipped.}
+\end{figure}
+\newpage
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=1\linewidth]{img/repro-alpha.png}
+    \caption{After changing \texttt{alpha} in conf/model/naive\_bayes.yaml, only the Naive Bayes stages rerun.}
+\end{figure}
+\newpage
+
+\section{Experiment tracking and hyperparameter optimisation}
+
+\subsection{MLflow server and fallback}
+The tracking server runs with Docker Compose (docker compose up -d) on port 5001. Before each run, src/tracking.py checks the /health endpoint of the server, if it does not answer, the run is logged to a local SQLite file (\texttt{mlflow.db}) and the pipeline continues
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.75\linewidth]{img/mlflow-fallback.png}
+    \caption{With the server stopped, the pipeline logs to the local fallback.}
+\end{figure}
+
+\subsection{What each run records}
+
+\begin{itemize}
+  \item Parameters: The whole Hydra configuration, flattened (model.C, preprocessing.normalizer, tfidf.ngram\_max...)
+  \item Metrics: accuracy, macro\_f1; for the LSTM, loss and accuracy per epoch
+  \item Tags: git\_commit, git\_dirty, data\_md5, model, dvc\_exp\_name
+  \item Artifacts: The model files and predictions, the confusion matrix, the word cloud of errors, the per-class report, Hydra's resolved configuration (.hydra)
+\end{itemize}
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=1\linewidth]{img/mlflow-runs.png}
+    \caption{The experiment in the MLflow UI: one run per training.}
+\end{figure}
+\newpage
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=1\linewidth]{img/mlflow-run-detail.png}
+    \caption{One run: parameters, metrics and lineage tags.}
+\end{figure}
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.75\linewidth]{img/mlflow-artifacts.png}
+    \caption{Artifacts of one run.}
+\end{figure}
+
+\subsection{From a run back to its code and data}
+Every run carries the Git commit and the md5 hash of the raw data. To rebuild a run:
+\begin{verbatim}
+git checkout <git_commit>
+dvc checkout
+md5sum data/raw/bbc-text.csv
+dvc repro -f -s train@logreg evaluate@logreg
+git checkout main && dvc checkout
+\end{verbatim}
+The \texttt{git\_dirty} tag is \texttt{True} when the code or the configuration had uncommitted changes at the start of the run; such a run cannot be rebuilt exactly from its commit, which is why every kept run was started from a committed state.
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=1\linewidth]{img/way-back.png}
+    \caption{Tracing a run back to its code and data.}
+\end{figure}
+\subsection{Experiments}
+Experiments were run with \texttt{dvc exp run -S}, which edits the YAML file, reruns only the affected stages, records the result and logs it to MLflow.
+
+\begin{table}[ht]
+  \centering
+  \begin{tabular}{p{4.2cm}p{4.5cm}p{2.5cm}p{2.5cm}}
+    \hline
+    Experiment & Values & Best value & Macro F1 \\
+    \hline
+    Logistic Regression, $C$ & 0.5, 1, 2, 4, 5 & 4 & 0.9788 \\
+    Naive Bayes, $\alpha$ & 1e-5, 1e-4, 0.001, 0.1, 1.0 & 1e-4 & 0.9838 \\
+    LSTM, \texttt{units} & 64, 128 & 128 & 0.9622 \\
+    LSTM, \texttt{max\_len} & 200, 300, 400 & 300 & - \\
+    Preprocessing & lemma, stem, none & lemma & - \\
+    Data version & v1, v2 & v2 & - \\
+    \hline
+  \end{tabular}
+  \caption{Experiment grid.}
+\end{table}
+\newpage
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.75\linewidth]{img/dvc-exp-show.png}
+    \caption{Experiments compared with dvc exp show.}
+\end{figure}
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=1\linewidth]{img/mlflow-compare.png}
+    \caption{Comparison of runs in the MLflow UI.}
+\end{figure}
+\newpage
+
+\begin{figure}
+    \centering
+    \includegraphics[width=1\linewidth]{img/hydra-multirun.png}
+    \caption{A Hydra sweep: one MLflow run per value.}
+\end{figure}
+
+\paragraph{Best configuration.} The best Macro F1 and Accuracy were given by Naive Bayes with an alpha parameter set at 0.0001. It was applied with \texttt{dvc exp apply}, committed, and tagged \texttt{final}.
+
+% =====================================================================
+\section{Exploitation of the results}
+
+\subsection{Comparison of the models}
+\begin{table}[ht]
+  \centering
+  \begin{tabular}{lrrrr}
+    \hline
+    Model & Accuracy & Macro F1 & Reference accuracy & Training time \\
+    \hline
+    Logistic Regression & 0.9793 & 0.9788 & 0.9658\% &  1.4 min \\
+    Naive Bayes & 0.9849 & 0.9838 & 0.9497\% &  1.3 min \\
+    LSTM & 0.9642 & 0.9622 & 0.9922\% & 1.3 min \\
+    \hline
+  \end{tabular}
+  \caption{Test results with the final configuration on data version 2}
+\end{table}
+
+Naive Bayes obtains the best scores (accuracy 98.49\%, macro F1 98.38\%), just ahead of Logistic Regression (97.93\%, 97.88\%). The LSTM comes last (96.42\%, 96.22\%), about eight articles behind Logistic Regression. For every model, accuracy and macro F1 differ by less than 0.2 point, so no class is neglected.
+
+Both TF-IDF models are above their reference accuracies. The references come from the inherited script, with another cleaning, a non-stratified split and data version 1, so this comparison is only indicative. The gain comes mainly from the fixed cleaning chain and from the tuned smoothing parameter of Naive Bayes.
+
+The LSTM is 2.8 points below its 99.22\% reference, which is expected. The inherited script fitted its tokenizer on the whole dataset and used the test set for early stopping and for selecting the best checkpoint, so its reference was measured on data the model had partly seen.
+\newpage
+\subsection{Confusion matrices}
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.65\linewidth]{img/confusion-logrep.png}
+    \caption{Confusion matrix, Logistic Regression.}
+\end{figure}
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.65\linewidth]{img/confusion-lstm.png}
+    \caption{Confusion matrix, LSTM.}
+\end{figure}
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.75\linewidth]{img/confusion-naive-bayes.png}
+    \caption{Confusion matrix, Naive Bayes.}
+\end{figure}
+\newpage
+
+\section{Critical review}
+
+\subsection{Limitations}
+\begin{itemize}
+  \item \textbf{Local storage} The DVC remote and the MLflow store are local folders: a lost disk loses the history. Production would use shared storage (S3, GCS) and a database server for MLflow.
+  \item \textbf{Evolution of data} The data dates from 2004--2005. News vocabulary drifts (new topics, new names) and nothing would detect the drop in accuracy.
+  \item \textbf{Manual steps.} Tests and \texttt{dvc repro} are run by hand, a change can be merged without them.
+\end{itemize}
+
+\subsection{What to add next}
+\begin{itemize}
+  \item \textbf{Continuous integration}: a GitHub Actions workflow running \texttt{pytest} and \texttt{dvc repro} on every pull request, on Linux and macOS.
+  \item \textbf{Data validation}: a Pandera schema as the first stage of the pipeline, reused at prediction time.
+  \item \textbf{Monitoring}: compare the vocabulary and the class distribution of new articles with the training data, and alert on drift.
+  \item \textbf{Shared remote}: an S3-compatible bucket for DVC, so that the team shares one cache.
+\end{itemize}
+\newpage
+\appendix
+\section{Rebuilding the chain}
+\begin{verbatim}
+# 1. Clone and install (Python 3.11 or 3.12)
+git clone <repository-url> && cd <repository>
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+# 2. Start MLflow (without it, runs go to ./mlflow.db)
+docker compose up -d                     # UI: http://127.0.0.1:5001
+
+# 3. Restore the data from the shipped remote
+unzip dvc-remote-bbc.zip -d ~
+dvc remote add --local -d storage ~/dvc-remote-bbc
+dvc pull
+
+# 4. Rebuild the models
+dvc repro            # up to date: outputs match dvc.lock
+dvc repro --force    # retrains every stage from the raw data
+dvc metrics show
+\end{verbatim}
+
+\end{document}

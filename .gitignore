@@ -8,3 +8,4 @@ dvc_plots/
 mlflow.db
 mlruns/
 mlflow-server/
+.venv/
